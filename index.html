@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>化妆品过期提醒 - 网页版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #fdf2f8;
+        }
+        .card-gradient {
+            background: linear-gradient(135deg, #ffffff 0%, #fff1f2 100%);
+        }
+        .animate-pop {
+            animation: pop 0.3s ease-out;
+        }
+        @keyframes pop {
+            0% { transform: scale(0.95); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="min-h-screen py-8 px-4">
+
+    <div class="max-w-2xl mx-auto">
+        <!-- 头部 -->
+        <header class="text-center mb-10">
+            <h1 class="text-4xl font-extrabold text-pink-600 mb-2">过期日追踪</h1>
+            <p class="text-pink-400">管理你的美丽资产，拒绝过期产品</p>
+        </header>
+
+        <!-- 添加表单 -->
+        <div class="bg-white rounded-2xl shadow-xl p-6 mb-8 border border-pink-100">
+            <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center">
+                <span class="mr-2">✨</span> 添加新单品
+            </h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <input type="text" id="nameInput" placeholder="单品名称 (如: 小棕瓶)" 
+                    class="w-full px-4 py-3 rounded-xl border border-pink-100 focus:ring-2 focus:ring-pink-400 focus:outline-none transition">
+                <input type="date" id="dateInput" 
+                    class="w-full px-4 py-3 rounded-xl border border-pink-100 focus:ring-2 focus:ring-pink-400 focus:outline-none transition">
+            </div>
+            <button onclick="addItem()" 
+                class="w-full mt-4 bg-pink-500 hover:bg-pink-600 text-white font-bold py-3 rounded-xl shadow-lg shadow-pink-200 transition-all active:scale-95">
+                存入档案
+            </button>
+        </div>
+
+        <!-- 统计栏 -->
+        <div class="flex justify-between items-center mb-6 px-2">
+            <h3 class="text-gray-700 font-bold text-lg">我的收藏清单</h3>
+            <span id="countBadge" class="bg-pink-100 text-pink-600 text-sm font-bold px-3 py-1 rounded-full">0 件商品</span>
+        </div>
+
+        <!-- 列表容器 -->
+        <div id="itemList" class="space-y-4">
+            <!-- 动态插入内容 -->
+        </div>
+    </div>
+
+    <!-- 消息提示 -->
+    <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-gray-800 text-white px-6 py-3 rounded-full shadow-2xl opacity-0 transition-opacity pointer-events-none">
+        提示消息
+    </div>
+
+    <script>
+        let items = JSON.parse(localStorage.getItem('cosmetic_items')) || [];
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.replace('opacity-0', 'opacity-100');
+            setTimeout(() => toast.classList.replace('opacity-100', 'opacity-0'), 2000);
+        }
+
+        function calculateStatus(dateStr) {
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const expiry = new Date(dateStr);
+            const diffTime = expiry - today;
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+            if (diffDays < 0) return { label: '已过期', color: 'bg-red-500', icon: '💀' };
+            if (diffDays === 0) return { label: '今日到期', color: 'bg-orange-500', icon: '🔔' };
+            if (diffDays <= 30) return { label: `剩 ${diffDays} 天`, color: 'bg-yellow-500', icon: '⚠️' };
+            return { label: '安全', color: 'bg-green-500', icon: '✅' };
+        }
+
+        function render() {
+            const container = document.getElementById('itemList');
+            const badge = document.getElementById('countBadge');
+            
+            // 排序：过期的排在最前面
+            items.sort((a, b) => new Date(a.date) - new Date(b.date));
+            
+            badge.textContent = `${items.length} 件商品`;
+            container.innerHTML = items.length ? '' : `
+                <div class="text-center py-12 bg-white/50 rounded-2xl border-2 border-dashed border-pink-200 text-pink-300">
+                    目前还没有记录，快去添加吧~
+                </div>
+            `;
+
+            items.forEach((item, index) => {
+                const status = calculateStatus(item.date);
+                const html = `
+                    <div class="card-gradient p-5 rounded-2xl shadow-sm border border-white flex justify-between items-center animate-pop">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xl">${status.icon}</span>
+                                <h3 class="font-bold text-gray-800">${item.name}</h3>
+                            </div>
+                            <p class="text-sm text-gray-400 mt-1">有效期至: ${item.date}</p>
+                        </div>
+                        <div class="flex flex-col items-end gap-2">
+                            <span class="${status.color} text-white text-[10px] font-bold px-2 py-1 rounded-md uppercase tracking-wider">
+                                ${status.label}
+                            </span>
+                            <button onclick="deleteItem(${index})" class="text-gray-300 hover:text-red-400 transition">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                `;
+                container.insertAdjacentHTML('beforeend', html);
+            });
+            
+            localStorage.setItem('cosmetic_items', JSON.stringify(items));
+        }
+
+        function addItem() {
+            const name = document.getElementById('nameInput').value.trim();
+            const date = document.getElementById('dateInput').value;
+
+            if (!name || !date) {
+                showToast('请完整填写名称和日期 ✨');
+                return;
+            }
+
+            items.push({ name, date });
+            document.getElementById('nameInput').value = '';
+            document.getElementById('dateInput').value = '';
+            render();
+            showToast('已成功归档！');
+        }
+
+        function deleteItem(index) {
+            items.splice(index, 1);
+            render();
+        }
+
+        // 初始化
+        render();
+        // 设置默认日期为今天
+        document.getElementById('dateInput').valueAsDate = new Date();
+    </script>
+</body>
+</html>
